@@ -16,19 +16,19 @@ export class ActionLogUI {
     this.text = scene.add.text(0, 0, "", {
       fontSize: "20px",
       color: "#fff",
-      align: "left",
+      align: "right",
       fixedWidth: 600,
       wordWrap: { width: 580, useAdvancedWrap: true },
       backgroundColor: "rgba(0,0,0,0.5)",
       padding: { x: 10, y: 10 }
-    }).setOrigin(0, 1);
+    }).setOrigin(1, 0);
 
     this.timeText = scene.add.text(0, 0, "", {
       fontSize: "22px",
       color: "#fff",
       backgroundColor: "rgba(0,0,0,0.5)",
       padding: { x: 10, y: 8 }
-    }).setOrigin(0, 1);
+    }).setOrigin(1, 0);
 
     EventBus.on("woodStarted", () => this.add("woodStarted"));
     EventBus.on("fireStarted", () => this.add("fireStarted"));
@@ -105,6 +105,6 @@ export class ActionLogUI {
       return;
     }
 
-    this.timeText.setPosition(this.baseX, this.baseY - this.text.height - 8);
+    this.timeText.setPosition(this.baseX, this.baseY + this.text.height + 8);
   }
 }

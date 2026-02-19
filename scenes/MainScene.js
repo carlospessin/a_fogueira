@@ -126,14 +126,18 @@ export class MainScene extends Phaser.Scene {
             height - 130
         );
 
+        const logRight = width - 24;
+        const timeTop = 24;
+        const logTop = timeTop + this.actionLogUI.timeText.height + 8;
+
         this.actionLogUI.setTimePosition(
-            width - 220,
-            height - 150
+            logRight,
+            timeTop
         );
 
         this.actionLogUI.setPosition(
-            24,
-            height - 24
+            logRight,
+            logTop
         );
 
     }
