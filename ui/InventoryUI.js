@@ -10,26 +10,49 @@ export class InventoryUI {
     this.waterSystem = waterSystem;
     this.healthSystem = healthSystem;
 
-    this.lineHeight = 34;
-    this.currentLineCount = 0;
     this.baseX = 0;
     this.baseY = 0;
-    this.lineIndexByKey = {};
+    this.lineHeight = 38;
+    this.nameColumnX = 0;
+    this.qtyColumnX = 190;
+    this.useColumnX = 260;
 
-    this.text = scene.add.text(0, 0, "", {
-      fontSize: "26px",
-      backgroundColor: "rgba(0,0,0,0.5)",
-      padding: { x: 10, y: 5 }
+    this.preferredItemOrder = [
+      "wood",
+      "food",
+      "water",
+      "herb",
+      "cloth",
+      "can",
+      "bandage"
+    ];
+    this.alwaysVisibleItems = new Set(["wood", "food", "water"]);
+
+    this.useActionsByKey = {
+      food: () => this.foodSystem.consume(),
+      water: () => this.waterSystem.drink(),
+      bandage: () => this.useBandage()
+    };
+
+    this.itemLabels = {
+      wood: "Madeira",
+      food: "Comida",
+      water: "Agua",
+      herb: "Erva",
+      cloth: "Pano",
+      can: "Latinha",
+      bandage: "Curativo"
+    };
+
+    this.itemNameTextsByKey = {};
+    this.itemQtyTextsByKey = {};
+    this.useButtonsByKey = {};
+    this.visibleRowKeys = [];
+
+    this.getOrderedInventoryKeys().forEach(key => {
+      this.ensureRow(key);
+      this.ensureUseButton(key);
     });
-
-    this.useFoodButton =
-      this.createUseButton(() => this.foodSystem.consume());
-
-    this.useWaterButton =
-      this.createUseButton(() => this.waterSystem.drink());
-
-    this.useBandageButton =
-      this.createUseButton(() => this.useBandage());
 
     this.combineButton =
       scene.add.text(0, 0, "Combinar item", {
@@ -59,6 +82,78 @@ export class InventoryUI {
     })
       .setInteractive({ useHandCursor: true })
       .on("pointerdown", onClick);
+
+  }
+
+  ensureUseButton(key) {
+
+    if (this.useButtonsByKey[key]) return this.useButtonsByKey[key];
+
+    const onClick = () => this.useActionsByKey[key]?.();
+    const button = this.createUseButton(onClick);
+    button.setVisible(false);
+
+    this.useButtonsByKey[key] = button;
+    return button;
+
+  }
+
+  ensureRow(key) {
+
+    if (!this.itemNameTextsByKey[key]) {
+      this.itemNameTextsByKey[key] = this.scene.add.text(0, 0, "", {
+        fontSize: "26px",
+        color: "#fff",
+        backgroundColor: "rgba(0,0,0,0.5)",
+        padding: { x: 8, y: 4 }
+      }).setVisible(false);
+    }
+
+    if (!this.itemQtyTextsByKey[key]) {
+      this.itemQtyTextsByKey[key] = this.scene.add.text(0, 0, "", {
+        fontSize: "26px",
+        color: "#fff",
+        backgroundColor: "rgba(0,0,0,0.5)",
+        padding: { x: 8, y: 4 }
+      }).setVisible(false);
+    }
+
+  }
+
+  getOrderedInventoryKeys() {
+
+    const invKeys = Object.keys(GameState.inventory ?? {});
+    const ordered = this.preferredItemOrder
+      .filter(key => invKeys.includes(key));
+    const extras = invKeys
+      .filter(key => !ordered.includes(key));
+
+    return [...ordered, ...extras];
+
+  }
+
+  getInventoryItems() {
+
+    return this.getOrderedInventoryKeys()
+      .filter(key => (GameState.inventory[key] ?? 0) > 0);
+
+  }
+
+  getVisibleInventoryKeys() {
+
+    return this.getOrderedInventoryKeys()
+      .filter(key => {
+        const qty = GameState.inventory[key] ?? 0;
+        return this.alwaysVisibleItems.has(key) || qty > 0;
+      });
+
+  }
+
+  getItemLabel(key) {
+
+    if (this.itemLabels[key]) return this.itemLabels[key];
+
+    return key.charAt(0).toUpperCase() + key.slice(1);
 
   }
 
@@ -145,6 +240,20 @@ export class InventoryUI {
         .setDepth(1002)
         .on("pointerdown", () => this.combineSelected());
 
+    this.combineFeedbackText =
+      this.scene.add.text(
+        cx,
+        cy + 30,
+        "",
+        {
+          fontSize: "18px",
+          color: "#ef4444"
+        }
+      )
+        .setOrigin(0.5)
+        .setVisible(false)
+        .setDepth(1002);
+
     this.closeButton =
       this.scene.add.text(
         cx,
@@ -175,25 +284,29 @@ export class InventoryUI {
 
   }
 
+  setCombineFeedback(message) {
+
+    if (!message) {
+      this.combineFeedbackText.setText("");
+      this.combineFeedbackText.setVisible(false);
+      return;
+    }
+
+    this.combineFeedbackText.setText(message);
+    this.combineFeedbackText.setVisible(true);
+
+  }
+
   getAvailableItems(otherSelected) {
 
-    const inv = GameState.inventory;
-
-    const entries = [
-      { key: "herb", qty: inv.herb },
-      { key: "cloth", qty: inv.cloth },
-      { key: "bandage", qty: inv.bandage },
-      { key: "food", qty: inv.food },
-      { key: "water", qty: inv.water },
-      { key: "wood", qty: inv.wood }
-    ];
+    const entries = this.getInventoryItems()
+      .map(key => ({ key, qty: GameState.inventory[key] ?? 0 }));
 
     return entries
       .filter(item => {
 
         if (item.qty <= 0) return false;
 
-        // se só tem 1 unidade e já foi selecionado no outro select, bloquear
         if (item.qty === 1 && item.key === otherSelected)
           return false;
 
@@ -203,7 +316,6 @@ export class InventoryUI {
       .map(item => item.key);
 
   }
-
 
   createSelect(x, y, placeholder, getOtherSelected) {
 
@@ -240,7 +352,7 @@ export class InventoryUI {
           this.scene.add.text(
             x,
             y + 40 + index * 32,
-            item,
+            this.getItemLabel(item),
             {
               fontSize: "20px",
               backgroundColor: "#333",
@@ -255,9 +367,7 @@ export class InventoryUI {
         opt.on("pointerdown", () => {
 
           selected = item;
-
-          button.setText(item);
-
+          button.setText(this.getItemLabel(item));
           options.forEach(o => o.destroy());
 
         });
@@ -279,36 +389,17 @@ export class InventoryUI {
 
   }
 
-
-  getInventoryItems() {
-
-    const inv = GameState.inventory;
-
-    const items = [];
-
-    if (inv.herb > 0) items.push("herb");
-    if (inv.cloth > 0) items.push("cloth");
-    if (inv.bandage > 0) items.push("bandage");
-    if (inv.food > 0) items.push("food");
-    if (inv.water > 0) items.push("water");
-    if (inv.wood > 0) items.push("wood");
-
-    return items;
-
-  }
-
-
-
-
   openCombineModal() {
 
     this.modalElements.forEach(el => el.setVisible(true));
+    this.setCombineFeedback("");
 
   }
 
   closeCombineModal() {
 
     this.modalElements.forEach(el => el.setVisible(false));
+    this.setCombineFeedback("");
 
   }
 
@@ -319,7 +410,6 @@ export class InventoryUI {
 
     if (!item1 || !item2) return;
 
-    // exemplo de receita
     if (
       (item1 === "herb" && item2 === "cloth") ||
       (item1 === "cloth" && item2 === "herb")
@@ -330,11 +420,14 @@ export class InventoryUI {
       GameState.inventory.bandage++;
 
       EventBus.emit("inventoryChanged");
+      this.setCombineFeedback("");
+      return;
 
     }
 
-  }
+    this.setCombineFeedback("combinação inválida");
 
+  }
 
   // -------------------------
   // INVENTORY DISPLAY
@@ -345,9 +438,7 @@ export class InventoryUI {
     if (GameState.inventory.bandage <= 0) return;
 
     GameState.inventory.bandage--;
-
     this.healthSystem.heal(20);
-
     EventBus.emit("inventoryChanged");
 
   }
@@ -356,117 +447,62 @@ export class InventoryUI {
 
     this.baseX = x;
     this.baseY = y;
-
     this.layout();
 
   }
 
   layout() {
 
-    this.text.setPosition(this.baseX, this.baseY);
+    const visibleKeys = this.getVisibleInventoryKeys();
+    this.visibleRowKeys = visibleKeys;
+    const visibleSet = new Set(visibleKeys);
 
-    const rightPadding = 12;
+    visibleKeys.forEach((key, index) => {
+      this.ensureRow(key);
+      this.ensureUseButton(key);
 
-    const buttonX =
-      this.baseX + this.text.width + rightPadding;
+      const qty = GameState.inventory[key] ?? 0;
+      const y = this.baseY + index * this.lineHeight;
 
-    this.placeUseButton(
-      this.useFoodButton,
-      "food",
-      buttonX
-    );
+      const nameText = this.itemNameTextsByKey[key];
+      const qtyText = this.itemQtyTextsByKey[key];
+      const useButton = this.useButtonsByKey[key];
 
-    this.placeUseButton(
-      this.useWaterButton,
-      "water",
-      buttonX
-    );
+      nameText
+        .setText(this.getItemLabel(key))
+        .setPosition(this.baseX + this.nameColumnX, y)
+        .setVisible(true);
 
-    this.placeUseButton(
-      this.useBandageButton,
-      "bandage",
-      buttonX
-    );
+      qtyText
+        .setText(String(qty))
+        .setPosition(this.baseX + this.qtyColumnX, y)
+        .setVisible(true);
+
+      const canUse = typeof this.useActionsByKey[key] === "function";
+      if (canUse && qty > 0) {
+        useButton
+          .setPosition(this.baseX + this.useColumnX, y)
+          .setVisible(true);
+      } else {
+        useButton.setVisible(false);
+      }
+    });
+
+    Object.keys(this.itemNameTextsByKey).forEach(key => {
+      if (visibleSet.has(key)) return;
+      this.itemNameTextsByKey[key].setVisible(false);
+      this.itemQtyTextsByKey[key].setVisible(false);
+      this.useButtonsByKey[key]?.setVisible(false);
+    });
 
     this.combineButton.setPosition(
       this.baseX,
-      this.baseY + this.text.height + 8
+      this.baseY + visibleKeys.length * this.lineHeight + 8
     );
 
   }
-
-  placeUseButton(button, key, x) {
-
-    const lineIndex = this.lineIndexByKey[key];
-    const qty = GameState.inventory[key] ?? 0;
-
-    // não mostrar se não tiver item
-    if (lineIndex === undefined || qty <= 0) {
-
-      button.setVisible(false);
-
-      return;
-
-    }
-
-    button.setVisible(true);
-
-    button.setPosition(
-      x,
-      this.baseY + this.lineHeight * lineIndex
-    );
-
-  }
-
 
   update() {
-
-    const lines = [];
-
-    this.lineIndexByKey = {};
-
-    const pushLine = (key, text) => {
-
-      this.lineIndexByKey[key] = lines.length;
-
-      lines.push(text);
-
-    };
-
-    pushLine(
-      "wood",
-      `Madeira: ${GameState.inventory.wood}`
-    );
-
-    pushLine(
-      "food",
-      `Comida: ${GameState.inventory.food}`
-    );
-
-    pushLine(
-      "water",
-      `Agua: ${GameState.inventory.water}`
-    );
-
-    if (GameState.inventory.herb > 0)
-      pushLine(
-        "herb",
-        `Erva: ${GameState.inventory.herb}`
-      );
-
-    if (GameState.inventory.cloth > 0)
-      pushLine(
-        "cloth",
-        `Pano: ${GameState.inventory.cloth}`
-      );
-
-    if (GameState.inventory.bandage > 0)
-      pushLine(
-        "bandage",
-        `Curativo: ${GameState.inventory.bandage}`
-      );
-
-    this.text.setText(lines.join("\n"));
 
     this.layout();
 
