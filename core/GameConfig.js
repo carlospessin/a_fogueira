@@ -103,7 +103,7 @@ export const GameConfig = {
         cooldown: 3000,
         herbChance: 0.2,
         clothChance: 0.2,
-        canChance: 0.3,
+        canChance: 0.2,
         herbHeal: 2
     },
 
